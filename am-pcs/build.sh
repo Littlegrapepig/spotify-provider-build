@@ -23,3 +23,23 @@ with zipfile.ZipFile("out/AM-PCS.zip") as z:
         assert b"Lorg/pcs/am/EngineTest;" not in d
         print("PASS plugin layout, DEX and entry class", p["versionName"], len(d))
 PY
+
+javac -encoding UTF-8 --release 8 -d out/test am-pcs/bridge/Schema.java am-pcs/check/SchemaTest.java
+java -cp out/test org.pcs.ambridge.SchemaTest
+bt=$(dirname "$d8")
+mkdir -p out/bridge out/bridge-dex
+javac -encoding UTF-8 --release 8 -cp "$android" -d out/bridge am-pcs/bridge/*.java
+jar cf out/helper.jar -C out/bridge .
+"$d8" --release --min-api 28 --lib "$android" --output out/bridge-dex out/helper.jar
+"$bt/aapt2" link -I "$android" --manifest am-pcs/bridge/AndroidManifest.xml -o out/bare.apk
+(cd out/bridge-dex && zip -q ../bare.apk classes*.dex)
+"$bt/zipalign" -f 4 out/bare.apk out/aligned.apk
+# Per-run ephemeral preview signing key. Never upload this file.
+key=$(mktemp -d)
+trap 'rm -f "$key/test.p12"; rmdir "$key"' EXIT
+export EPHEMERAL=$(openssl rand -hex 24)
+keytool -genkeypair -noprompt -keystore "$key/test.p12" -alias preview -keyalg RSA -keysize 3072 -validity 3650 -storepass:env EPHEMERAL -dname "CN=PCS Bridge Preview"
+"$bt/apksigner" sign --ks "$key/test.p12" --ks-pass env:EPHEMERAL --out out/PCS-Bridge.apk out/aligned.apk
+"$bt/apksigner" verify --verbose out/PCS-Bridge.apk
+"$bt/aapt2" dump permissions out/PCS-Bridge.apk
+sha256sum out/PCS-Bridge.apk

@@ -1,0 +1,13 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.pcs.ambridge" android:versionCode="1" android:versionName="0.1.0">
+  <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
+  <queries><package android:name="com.apple.android.music"/></queries>
+  <application android:label="PCS Bridge" android:allowBackup="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <activity android:name=".Link" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity>
+    <provider android:name=".Feed" android:authorities="org.pcs.ambridge.data" android:exported="false" android:grantUriPermissions="true"/>
+  </application>
+</manifest>
