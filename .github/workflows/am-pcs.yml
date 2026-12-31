@@ -1,0 +1,44 @@
+name: AM PCS plugin
+on:
+  push:
+    branches: [am-pcs-1635]
+    paths: ['am-pcs/**', '.github/workflows/am-pcs.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  plugin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Zennmn/AM-plus-plus
+          ref: 9bd314ba1f042f42f8f41ac5b59ddf3d71f47b73
+          path: am-sdk
+          sparse-checkout: plugin-api/src/main/java
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check AM++ API and build
+        run: |
+          set -eu
+          android=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
+          d8=$(find "$ANDROID_HOME/build-tools" -name d8 -type f | sort -V | tail -1)
+          test -s "$android" && test -x "$d8"
+          mkdir -p out/api out/plugin out/test out/dex
+          javac -encoding UTF-8 --release 8 -cp "$android" -d out/api $(find am-sdk/plugin-api/src/main/java -name '*.java')
+          jar cf out/api.jar -C out/api .
+          if [ ! -d am-pcs ]; then echo "SDK ready"; exit 0; fi
+          bash am-pcs/build.sh "$android" "$d8"
+      - uses: actions/upload-artifact@v7
+        if: hashFiles('out/AM-PCS.zip') != ''
+        with:
+          path: out/AM-PCS.zip
+          archive: false
+          if-no-files-found: error
