@@ -9,7 +9,7 @@ permissions:
 jobs:
   plugin:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v5
         with:
@@ -47,3 +47,6 @@ jobs:
           path: out/PCS-Bridge.apk
           archive: false
           if-no-files-found: error
+      - name: Test package and synthetic SQLite on Android 16
+        timeout-minutes: 8
+        run: bash am-pcs/android-check/run.sh
