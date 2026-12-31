@@ -35,8 +35,8 @@ foreach ($id in @('com.apple.android.music','dev.piggy.pcsort','org.pcs.ambridge
 if (-not $Deploy) { Write-Output 'Read-only preflight complete. No APK or playlist changed.'; return }
 if (-not $amOk) { throw 'This build requires Apple Music 1635.' }
 $files = @{
-    'PCS-Bridge.apk' = 'c18987624efeccf7b04ad7b84952ce294a635336296b909ddfa2a4e07c9e56f9'
-    'AM-PCS.zip' = 'cef72e5211ad467a3dd6ad9789d34280e483a72a53f7828e6cabcbbf7999371d'
+    'PCS-Bridge.apk' = '06fd823a5a515263a5e9a72e78ea556d378c6e821c697d4d1295ca4e8f8ec54c'
+    'AM-PCS.zip' = '7e0857dc9afe2b37b2183a7fb8a947fe6c678107d5a06ee0abf3b9bd96358b0f'
 }
 foreach ($name in $files.Keys) {
     $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $Downloads $name)).Hash

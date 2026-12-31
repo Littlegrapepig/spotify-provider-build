@@ -4,10 +4,10 @@
 
 ## 下载与校验
 
-登录 GitHub 后打开 [构建记录](https://github.com/Littlegrapepig/spotify-provider-build/actions/runs/52927947358)。本次安装请使用同一构建的两个文件。
+登录 GitHub 后打开 [构建记录](https://github.com/Littlegrapepig/spotify-provider-build/actions/runs/52929261957)。本次安装请使用同一构建的两个文件。
 
-* [AM-PCS.zip](https://github.com/Littlegrapepig/spotify-provider-build/actions/runs/52927947358/artifacts/18314885487) 的 SHA-256 为 `cef72e5211ad467a3dd6ad9789d34280e483a72a53f7828e6cabcbbf7999371d`
-* [PCS-Bridge.apk](https://github.com/Littlegrapepig/spotify-provider-build/actions/runs/52927947358/artifacts/18314825579) 的 SHA-256 为 `c18987624efeccf7b04ad7b84952ce294a635336296b909ddfa2a4e07c9e56f9`
+* [AM-PCS.zip](https://github.com/Littlegrapepig/spotify-provider-build/actions/runs/52929261957/artifacts/18315281492) 的 SHA-256 为 `7e0857dc9afe2b37b2183a7fb8a947fe6c678107d5a06ee0abf3b9bd96358b0f`
+* [PCS-Bridge.apk](https://github.com/Littlegrapepig/spotify-provider-build/actions/runs/52929261957/artifacts/18314497854) 的 SHA-256 为 `06fd823a5a515263a5e9a72e78ea556d378c6e821c697d4d1295ca4e8f8ec54c`
 
 ## 首次安装
 
