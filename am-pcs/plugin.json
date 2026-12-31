@@ -1,0 +1,12 @@
+{
+  "formatVersion": 2,
+  "apiVersion": 2,
+  "id": "org.pcs.am",
+  "name": "PCS 歌单排序",
+  "author": "PCS Android",
+  "versionName": "0.1.0-preview",
+  "versionCode": 1,
+  "entryClass": "org.pcs.am.Plugin",
+  "minAndroidApi": 26,
+  "description": "Apple Music 7.1.0 (1635) · 按本地播放次数或发行日期调整当前歌单的显示顺序。预览版，编辑前请恢复原序。"
+}

@@ -2,8 +2,9 @@
 set -euo pipefail
 android=$1
 d8=$2
-javac -encoding UTF-8 --release 8 -d out/test am-pcs/src/Engine.java am-pcs/tests/EngineTest.java
+javac -encoding UTF-8 --release 8 -d out/test am-pcs/src/Engine.java am-pcs/src/Adapter.java am-pcs/tests/*.java
 java -cp out/test org.pcs.am.EngineTest
+java -cp out/test org.pcs.am.AdapterTest
 if [[ ! -e am-pcs/src/Plugin.java ]]; then exit 0; fi
 javac -encoding UTF-8 --release 8 -cp "$android:out/api.jar" -d out/plugin am-pcs/src/*.java
 jar cf out/plugin.jar -C out/plugin .
