@@ -33,7 +33,12 @@ adb install out/PCS-Bridge.apk
 adb shell am start -W -n org.pcs.ambridge/.Link
 sleep 2
 adb shell pidof org.pcs.ambridge
-adb shell mkdir -p /data/local/tmp/fixture
-adb push out/smoke/classes.dex /data/local/tmp/pcs.dex
-adb shell chmod 444 /data/local/tmp/pcs.dex
-adb shell dalvikvm -cp /data/local/tmp/pcs.dex org.pcs.ambridge.AndroidCheck /data/local/tmp/fixture
+bt=$(dirname "$d8")
+"$bt/aapt2" link -I "$android" --manifest am-pcs/android-check/AndroidManifest.xml -o out/check.apk
+(cd out/smoke && zip -q ../check.apk classes.dex)
+"$bt/zipalign" -f 4 out/check.apk out/check-aligned.apk
+keytool -genkeypair -noprompt -keystore out/test-only.p12 -alias ci -keyalg RSA -keysize 2048 -validity 2 -storepass ephemeral -dname "CN=CI synthetic test"
+"$bt/apksigner" sign --ks out/test-only.p12 --ks-pass pass:ephemeral --out out/android-check.apk out/check-aligned.apk
+adb install -t out/android-check.apk
+adb shell am instrument -w org.pcs.amcheck/.Runner | tee out/runtime-check.txt
+grep -q PASS_SQLITE_CSV_JSONL_ZIP out/runtime-check.txt
