@@ -1,0 +1,47 @@
+name: AM Media Bridge
+on:
+  push:
+    branches: [am-media-bridge-1635]
+    paths: ['bridge/**', '.github/workflows/media-bridge.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: media-bridge-1635
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Kifranei/AM-plus-plus-media-plugin
+          ref: f7ce2de97f00664980c28e61002a2cd3bd34cdc5
+          path: media
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - working-directory: media
+        run: |
+          chmod +x gradlew
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "platforms;android-37.2" "build-tools;37.0.0"
+          if test -f ../bridge/apply.py; then python3 ../bridge/apply.py; fi
+          ./gradlew :media-plugin:pluginZip :media-plugin:testDebugUnitTest --no-daemon --no-configuration-cache
+          unzip -t media-plugin/build/dist/*.zip
+          git add -f media-plugin/src/main media-plugin/plugin.json
+          git diff --cached --binary > ../source.patch
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AM-Media-Bridge
+          path: |
+            media/media-plugin/build/dist/*.zip
+            source.patch
+          retention-days: 60
