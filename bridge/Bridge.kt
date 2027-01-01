@@ -42,6 +42,7 @@ internal object Bridge {
     private var lastTry=0L
     private var old:List<String>?=null
     private var last=""
+    private var standalone=false
     private val tone=mutableStateOf(0xffffa7b6.toInt())
     private val route=mutableStateOf("手机" to 0)
     private var art=WeakReference<Bitmap>(null)
@@ -68,6 +69,7 @@ internal object Bridge {
             },scope))
         }.onFailure{log(m.name,it)}.isSuccess
         val host=type("dev.amenhancer.module.hook.StandalonePlayerSession")
+        standalone=host!=null
         val clock=host?.declaredMethods?.firstOrNull{it.name=="publish" && it.parameterCount==1}?.let{
             observe(it){v->session=WeakReference(v)}
         }==true
@@ -76,7 +78,7 @@ internal object Bridge {
         }
         observe(MediaSession::class.java.getDeclaredMethod("setPlaybackState",PlaybackState::class.java)){
             val m=it as MediaSession
-            main.post{if(running && m.isActive)media=WeakReference(m)}
+            main.post{if(running)media=WeakReference(m)}
         }
         val icons=type("dev.amenhancer.player.PlayerIconsKt")?.declaredMethods?.firstOrNull{
             it.name.startsWith("Icon") && it.parameterTypes.getOrNull(1)==Modifier::class.java &&
@@ -121,6 +123,31 @@ internal object Bridge {
             val a=o as Activity
             if(a.packageName==c.hostPackageName) watch(a.window.decorView)
         }
+        val timerClass=type("com.apple.android.music.playback.SleepTimer")
+        timerClass?.declaredMethods?.filter{it.name in listOf("cleanup","setTimerEndofEntity","setTimer","stopPlayback")}?.forEach{method->
+            runCatching{
+                MediaRuntime.observeMethod(method,object:PluginMethodHook(){
+                    override fun afterHookedMethod(param:MethodHookParam){
+                        if(param.throwable!=null)return
+                        val ms=if(method.name=="setTimer")param.args.firstOrNull() as? Long else null
+                        main.post{
+                            if(running){
+                                if(ms!=null && ms>0)setTimer(0,ms)
+                                else if(deadline>0)setTimer(0)
+                            }
+                        }
+                    }
+                },scope)
+            }
+        }
+        runCatching{
+            val listener=checkNotNull(type("com.apple.android.music.playback.SleepTimer\$PredefinedTimerListener"))
+            MediaRuntime.hookMethod(listener.getDeclaredMethod("onPlaybackStateChanged",Integer.TYPE),object:PluginMethodHook(){
+                override fun beforeHookedMethod(param:MethodHookParam){
+                    if(deadline>System.currentTimeMillis() && param.args.firstOrNull()==1)param.result=null
+                }
+            },scope)
+        }.onFailure{log("timer listener unavailable",it)}
         scope.activate()
         c.onClose{scope.close();main.post{running=false;main.removeCallbacksAndMessages(null);io.shutdown()}}
         io.execute{
@@ -144,7 +171,7 @@ internal object Bridge {
     }
     private var warned=false
     private fun update(){
-        val s=session.get()
+        val s=session.get()?.takeUnless{runCatching{it.javaClass.getDeclaredField("closed").apply{isAccessible=true}.getBoolean(it)}.getOrDefault(false)}
         val mc=media.get()?.takeIf{it.isActive}?.controller
         val state=runCatching{read(s,"getState")}.getOrNull()
         val meta=mc?.metadata
@@ -155,7 +182,8 @@ internal object Bridge {
         if(id.isNullOrBlank())return
         val key=java.util.UUID.nameUUIDFromBytes(id.toByteArray()).toString()
         val now=SystemClock.elapsedRealtime()
-        if(opts.monetMode.isEnabled){
+        if(opts.monetMode==MonetMode.SYSTEM && Build.VERSION.SDK_INT>=31)tone.value=ctx.application.getColor(android.R.color.system_accent1_200)
+        if(opts.monetMode==MonetMode.COVER && standalone){
             val b=runCatching{read(read(state,"getArtwork"),"getBitmap") as? Bitmap}.getOrNull()
                 ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)?:meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             if(b!=null && b!==art.get() && !b.isRecycled){
@@ -174,6 +202,7 @@ internal object Bridge {
         if(duration<=0 || pos !in 0..duration || read(state,"isBuffering")==true)return
         val saved=old
         if(saved!=null){
+            if(saved[0]!=key && !touched && now-first<5000 && first!=0L)return
             if(first==0L)first=now
             val at=saved[2].toLongOrNull()?:0L
             if(!touched && now-first<1250)return
@@ -192,6 +221,7 @@ internal object Bridge {
             }
             old=null
         }
+        if(pos==0L && read(state,"isPlaying")==false && !touched)return
         val line="$key\n$duration\n$pos"
         if(line==last)return
         last=line
@@ -203,13 +233,13 @@ internal object Bridge {
         }.onFailure{log("save",it)}}
     }
     private fun sample(b:Bitmap){
-        val small=Bitmap.createBitmap(12,12,Bitmap.Config.ARGB_8888)
+        
         if(b.config==Bitmap.Config.HARDWARE){
             io.execute{runCatching{
                 val cp=b.copy(Bitmap.Config.ARGB_8888,false)?:return@runCatching
                 try{val c=color(cp);main.post{if(art.get()===b)tone.value=c}}finally{cp.recycle()}
             }}
-        }else tone.value=color(b,small)
+        }else tone.value=color(b)
     }
     private fun color(b:Bitmap,x:Bitmap=Bitmap.createBitmap(12,12,Bitmap.Config.ARGB_8888)):Int{
         Canvas(x).drawBitmap(b,null,Rect(0,0,12,12),Paint(Paint.FILTER_BITMAP_FLAG))
@@ -227,7 +257,7 @@ internal object Bridge {
         val r=m.getSelectedRoute(android.media.MediaRouter.ROUTE_TYPE_LIVE_AUDIO)
         val am=app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val selected=if(Build.VERSION.SDK_INT>=33)runCatching{am.getAudioDevicesForAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()).firstOrNull()}.getOrNull() else null
-        val type=selected?.type
+        val type=selected?.type?:0
         val label=r.name?.toString().orEmpty()
         val kind=when{
             r.playbackType==android.media.MediaRouter.RouteInfo.PLAYBACK_TYPE_REMOTE->3
@@ -258,11 +288,19 @@ internal object Bridge {
         val name=android.text.TextUtils.ellipsize(pair.first,t,w*3.4f,android.text.TextUtils.TruncateAt.END)
         c.drawText(name.toString(),w/2,h*1.09f,paint)
     }
-    private var deadline=0L
+    @Volatile private var deadline=0L
     private var recent=20
-    private fun setTimer(minutes:Int){
+    private fun nativeTimer(ms:Long){
+        runCatching{
+            val type=ctx.hostClassLoader.loadClass("com.apple.android.music.playback.SleepTimer")
+            val instance=type.getDeclaredMethod("getInstance",Application::class.java).apply{isAccessible=true}.invoke(null,ctx.application)
+            if(ms>0)type.getDeclaredMethod("setTimer",java.lang.Long.TYPE).apply{isAccessible=true}.invoke(instance,ms)
+            else type.getDeclaredMethod("cleanup").apply{isAccessible=true}.invoke(instance)
+        }.onFailure{log("native timer fallback",it)}
+    }
+    private fun setTimer(minutes:Int,ms:Long=minutes*60000L){
         if(minutes>0)recent=minutes
-        deadline=if(minutes>0)System.currentTimeMillis()+minutes*60000L else 0L
+        deadline=if(ms>0)System.currentTimeMillis()+ms else 0L
         val value=deadline
         io.execute{runCatching{File(ctx.dataDirectory,"bridge.timer").writeText(value.toString())}}
     }
@@ -283,11 +321,11 @@ internal object Bridge {
             val field=EditText(a).apply{inputType=android.text.InputType.TYPE_CLASS_NUMBER;setText(recent.toString());selectAll()}
             val d=AlertDialog.Builder(a).setTitle("自定义睡眠时间（1–720 分钟）").setView(field)
                 .setPositiveButton("开始",null).setNegativeButton("返回",null)
-                .setNeutralButton("取消自定义定时"){_,_->setTimer(0);dialog.dismiss()}.show()
+                .setNeutralButton("关闭定时"){_,_->nativeTimer(0);setTimer(0);dialog.dismiss()}.show()
             d.getButton(-1).setOnClickListener{
                 val n=field.text.toString().toIntOrNull()
                 if(n==null||n !in 1..720)field.error="1–720"
-                else{setTimer(n);d.dismiss();dialog.dismiss();Toast.makeText(a,"$n 分钟后暂停",Toast.LENGTH_SHORT).show()}
+                else{nativeTimer(n*60000L);setTimer(n);d.dismiss();dialog.dismiss();Toast.makeText(a,"$n 分钟后暂停",Toast.LENGTH_SHORT).show()}
             }
         }
     }
@@ -303,9 +341,10 @@ internal object Bridge {
         var whenNext=0L
         val task=Runnable{if(running && v.isAttachedToWindow)runCatching{
             walk(v){x->
-                if(x is TextView && blue(x.currentTextColor) && !x.isTextSelectable){
+                if(x is TextView && x !is EditText && (blue(x.currentTextColor) ||
+                    (x.text.toString() in listOf("Clear","清除","清空") && Color.red(x.currentTextColor)>190 && Color.green(x.currentTextColor)<140)) && !x.isTextSelectable){
                     val c=x.currentTextColor
-                    x.setTextColor((c and -0x1000000) or (red and 0xffffff))
+                    if((c and 0xffffff)!=(red and 0xffffff))x.setTextColor((c and -0x1000000) or (red and 0xffffff))
                 }
                 if(x is EditText && Build.VERSION.SDK_INT>=29 && !cursors.containsKey(x)){
                     x.textCursorDrawable?.mutate()?.setTint(red);cursors[x]=true
@@ -327,7 +366,13 @@ internal object Bridge {
         }
         v.viewTreeObserver.addOnGlobalLayoutListener(listener);main.post(task)
         val ref=WeakReference(v)
-        ctx.onClose{v.post{ref.get()?.viewTreeObserver?.takeIf{it.isAlive}?.removeOnGlobalLayoutListener(listener)}}
+        v.addOnAttachStateChangeListener(object:View.OnAttachStateChangeListener{
+            override fun onViewAttachedToWindow(v:View){}
+            override fun onViewDetachedFromWindow(v:View){
+                ref.get()?.viewTreeObserver?.takeIf{it.isAlive}?.removeOnGlobalLayoutListener(listener)
+                v.removeOnAttachStateChangeListener(this);watched.remove(v)
+            }
+        })
     }
     private val watched=java.util.WeakHashMap<View,Boolean>()
     private val cursors=java.util.WeakHashMap<View,Boolean>()

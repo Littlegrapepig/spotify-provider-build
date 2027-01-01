@@ -23,7 +23,8 @@ s=s.replace('configured = store.read()',"""standaloneHost = detectStandaloneHost
             runCatching { store.write(configured); marker.createNewFile() }.onFailure { context.log("Bridge defaults",it) }
         }""")
 s=s.replace('val app = runtime.application','''val app = runtime.application
-        runCatching { status += Bridge.start(runtime,configured) }.onFailure { runtime.log("Bridge start",it) }''')
+        runCatching { status += Bridge.start(runtime,configured)\n            if(standaloneHost && configured.monetMode == MonetMode.COVER) status += "封面取色由 Bridge 接管，原生全局取色关闭" }.onFailure { runtime.log("Bridge start",it) }''')
+s=s.replace('install(text.monetCoverColor, configured.monetMode.isEnabled', 'install(text.monetCoverColor, (!standaloneHost || configured.monetMode == MonetMode.SYSTEM) && configured.monetMode.isEnabled')
 for key in ['"Player artwork recovery"','"Player background recovery"','"Player TTML download"','text.iosControls','text.volumeBar','text.playerAppearance','text.autoTransition']:
     s=s.replace('install('+key+', ','install('+key+', !standaloneHost && ')
 s=s.replace('.associateWith(PluginProfiles::supports)', '.associateWith { PluginProfiles.supports(it) && (!standaloneHost || it !in listOf("volumeBar","playerAppearance","autoTransition")) }')

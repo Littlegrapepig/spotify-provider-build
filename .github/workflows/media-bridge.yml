@@ -33,10 +33,26 @@ jobs:
         run: |
           chmod +x gradlew
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "platforms;android-37.2" "build-tools;37.0.0"
-          if test -f ../bridge/apply.py; then python3 ../bridge/apply.py; fi
+          python3 ../bridge/apply.py
           ./gradlew :media-plugin:pluginZip :media-plugin:testDebugUnitTest --no-daemon --no-configuration-cache
           unzip -t media-plugin/build/dist/*.zip
-          git add -f media-plugin/src/main media-plugin/plugin.json
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET, zipfile, io, hashlib, json
+          from pathlib import Path
+          results=[ET.parse(p).getroot() for p in Path("media-plugin/build/test-results/testDebugUnitTest").glob("TEST-*.xml")]
+          print("TEST TOTALS", {k:sum(int(t.get(k,"0")) for t in results) for k in ("tests","failures","errors","skipped")})
+          assert any(t.get("name","").endswith("BridgeResumeTest") and int(t.get("tests"))>=7 for t in results)
+          path,=Path("media-plugin/build/dist").glob("*.zip")
+          print("PLUGIN SHA256",hashlib.sha256(path.read_bytes()).hexdigest())
+          with zipfile.ZipFile(path) as z:
+              print(json.loads(z.read("plugin.json"))["versionName"])
+              jar=zipfile.ZipFile(io.BytesIO(z.read("code.jar")))
+              dex=b"".join(jar.read(f) for f in jar.namelist() if f.endswith(".dex"))
+              for cls in ["Bridge","ResumeRule","LyriconIntegration","PlayerDialogsIntegration","PlayerMoreMenuIntegration"]:
+                  assert ("Ldev/kifranei/ampp/media/"+cls+";").encode() in dex,cls
+              print("DEX BRIDGE VERIFIED")
+          PY
+          git add -f media-plugin/src media-plugin/plugin.json
           git diff --cached --binary > ../source.patch
       - uses: actions/upload-artifact@v4
         with:
